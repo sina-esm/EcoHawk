@@ -1,0 +1,77 @@
+name: ecohawk-production
+
+x-app: &app
+  image: ecohawk-local:production
+  build: .
+
+x-app-env: &app-env
+  DJANGO_DEBUG: "0"
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY}
+  ECOHAWK_DB_ENGINE: postgresql
+  ECOHAWK_RADAR_SOURCE: arzhaam
+  POSTGRES_DB: ${POSTGRES_DB:-ecohawk}
+  POSTGRES_USER: ${POSTGRES_USER:-ecohawk}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+
+x-worker: &worker
+  <<: *app
+  depends_on:
+    db:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  db:
+    image: postgres:19.0
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ecohawk}
+      POSTGRES_USER: ${POSTGRES_USER:-ecohawk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  migrate:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *app-env
+    command: ["python", "manage.py", "migrate", "--noinput"]
+
+  bot:
+    <<: *worker
+    environment:
+      <<: *app-env
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN}
+
+  radar:
+    <<: *worker
+    environment:
+      <<: *app-env
+      ARZHAM_API_KEY: ${ARZHAM_API_KEY:?Set ARZHAM_API_KEY}
+    command: ["python", "manage.py", "ingest_arzhaam", "--watch"]
+
+  currencies:
+    <<: *worker
+    environment:
+      <<: *app-env
+      ARZHAM_API_KEY: ${ARZHAM_API_KEY:?Set ARZHAM_API_KEY}
+    command: ["python", "manage.py", "ingest_arzhaam", "--feed", "currencies", "--watch"]
+
+volumes:
+  postgres_data:

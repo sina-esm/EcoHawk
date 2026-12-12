@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.deps/
+.pg-test/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+!.env.production.example
+backups/
+*.sqlite3

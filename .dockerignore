@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!requirements.txt
+!manage.py
+!ecohawk/
+!ecohawk/**
+**/__pycache__/
+**/*.py[cod]
